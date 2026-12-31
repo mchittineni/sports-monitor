@@ -1,0 +1,16 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+terraform.tfvars
+
+# Terraform state, plans and provider cache
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan*
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
