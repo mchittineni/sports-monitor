@@ -69,7 +69,6 @@ All workflows live in `.github/workflows/`. They authenticate to AWS via **OIDC*
 | ----------------- | ----------------------------------------- |
 | `AWS_ROLE_ARN`    | IAM Role ARN the OIDC provider can assume |
 | `AWS_REGION`      | Target AWS region (e.g. `us-east-1`)      |
-| `ECR_REGISTRY`    | ECR registry URL                          |
 | `TF_STATE_BUCKET` | S3 bucket for Terraform remote state      |
 | `DB_USERNAME`     | PostgreSQL master username                |
 | `DB_PASSWORD`     | PostgreSQL master password                |
@@ -120,16 +119,23 @@ Downloads the `tfplan` artifact from Stage 1 and applies it to provision AWS res
 
 ### C. Deploy Backend (`deploy-backend.yml`)
 
-**Trigger:** Push to `main` modifying the `backend/` directory, or manual `workflow_dispatch`.
+**Trigger:** Manual `workflow_dispatch`. Run **Deploy Infrastructure** first, because it creates the functions.
+
+**Before the first deploy:** Terraform sets `DB_HOST`, `DB_NAME`, `DYNAMODB_TABLE` and `ENVIRONMENT` on both functions. Add the other variables the backend needs in the Lambda console; Terraform leaves them alone afterwards:
+
+- **API** (`sports-monitor-api-<env>`): `NODE_ENV=production`, `JWT_SECRET`, `DB_USER`, `DB_PASSWORD`, `REDIS_URL` and `CLIENT_URL`.
+- **Worker** (`sports-monitor-ingest-worker-<env>`): `REDIS_URL`.
+
+The workflow stops if the API has no `JWT_SECRET`.
 
 **What it does:**
 
-1. **Build & Push:** Builds the backend Docker image, scans it with **Trivy** for vulnerabilities, and pushes it to AWS ECR.
-2. **Deploy:** Updates the Lambda function with the newly pushed image:
+1. **Build:** Compiles the backend and puts `dist/`, `package.json` and the production packages in one zip file. It then starts both handlers from that build and scans it with **Trivy**.
+2. **Deploy:** Updates the API and the ingestion worker with the same zip file:
    ```bash
    aws lambda update-function-code \
      --function-name sports-monitor-api-${TF_ENV} \
-     --image-uri $ECR_IMAGE
+     --zip-file fileb://backend.zip
    ```
 3. **Smoke Test:** Waits for the AWS Lambda function code to finish updating, then curls the deployed API Gateway `/health` endpoint to verify success.
 
@@ -184,12 +190,12 @@ See [TERRAFORM_MODULES.md](TERRAFORM_MODULES.md) for details on each module.
 
 If a deployment introduces a regression:
 
-**Lambda:** Roll back to the previous image digest:
+**Lambda:** Download `backend-<commit>` from an earlier **Deploy Backend** run (kept for 30 days), unzip the download to get `backend.zip`, and deploy it to both functions:
 
 ```bash
 aws lambda update-function-code \
   --function-name <name> \
-  --image-uri <previous-ecr-uri>
+  --zip-file fileb://backend.zip
 ```
 
 **Terraform:** Revert the offending commit and re-run the deploy workflow, or run `terraform apply` locally from the previous state.
