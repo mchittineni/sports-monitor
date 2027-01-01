@@ -4,7 +4,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    threads: false, // run in single process to simplify server start/stop
+    include: ['src/**/*.test.ts'], // not the compiled copies in dist/
+    fileParallelism: false, // one file at a time to simplify server start/stop
     setupFiles: ['./src/tests/setup.ts'],
     coverage: {
       provider: 'v8',
