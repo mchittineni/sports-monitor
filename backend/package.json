@@ -62,7 +62,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "prettier": "^3.10.3",
     "supertest": "^6.3.3",
-    "tsx": "^4.23.17",
+    "tsx": "^4.23.18",
     "typescript": "^5.3.3",
     "vitest": "^5.1.2"
   }
