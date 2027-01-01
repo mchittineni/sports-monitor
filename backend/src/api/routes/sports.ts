@@ -12,7 +12,7 @@ const router = express.Router();
 // Edge-cached for 60 s via cacheResponse middleware.
 router.get(
   '/by-country',
-  cacheResponse(60),
+  cacheResponse(60, ['country']),
   async (req: Request, res: Response) => {
     try {
       const { country } = req.query;

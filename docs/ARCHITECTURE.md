@@ -86,7 +86,7 @@ The Express application runs inside a **Lambda function** via the `serverless-ht
 All sports and stats routes pass through the `cacheResponse` middleware:
 
 1. On **cache hit**: return stored JSON + `Cache-Control: public, max-age=<ttl>` header immediately.
-2. On **cache miss**: call next handler; wrap `res.json` to asynchronously write the response to Redis.
+2. On **cache miss**: call next handler; wrap `res.json` to asynchronously write HTTP 200 responses to Redis. Other responses are not cached and get `Cache-Control: no-store`. The cache key is built from the matched route, its path parameters and the query parameters the route uses, lowercased. Unused query parameters are ignored.
 3. On **Redis error**: degrade gracefully — call `next()` without crashing.
 
 ### AI Service (Stateless)
