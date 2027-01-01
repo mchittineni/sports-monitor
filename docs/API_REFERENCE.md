@@ -75,4 +75,4 @@ All subsequent requests in the same Swagger session will include the Bearer head
 
 ## Response Caching Headers
 
-Cached responses include a `Cache-Control: public, max-age=<ttl>` header so browsers and CDN edges can honour the same TTL as Redis.
+Cached responses include a `Cache-Control: public, max-age=<ttl>` header so browsers and CDN edges can honour the same TTL as Redis. Only HTTP 200 responses are cached. Other JSON responses on these routes are not stored and include `Cache-Control: no-store`.

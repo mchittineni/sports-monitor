@@ -1,5 +1,6 @@
+/// <reference types="vite/client" />
 import { MapContainer, TileLayer } from 'react-leaflet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { useSportsStore } from '../store/sportsStore';
 
@@ -21,6 +22,43 @@ const codeToCountryName: { [key: string]: string } = {
   JP: 'Japan',
 };
 
+const countryNames = (feature?: { properties?: any }) => {
+  const properties = feature?.properties;
+  const eh = properties?.ISO_A2_EH;
+  const code = eh && eh !== '-99' ? eh : properties?.ISO_A2;
+  const originalName: string =
+    typeof properties?.NAME === 'string' && properties.NAME
+      ? properties.NAME
+      : 'Unknown country';
+  const countryName =
+    (typeof code === 'string' && codeToCountryName[code]) || originalName;
+  return { originalName, countryName };
+};
+
+const countEvents = (countryName: string) =>
+  useSportsStore
+    .getState()
+    .liveEvents.filter((e: { country: string }) => e.country === countryName)
+    .length;
+
+const getColor = (count: number) => {
+  if (count > 5) return '#dc2626';
+  if (count > 2) return '#f97316';
+  if (count > 0) return '#fbbf24';
+  return '#d1d5db';
+};
+
+const popupContent = (name: string, count: number) => {
+  const div = document.createElement('div');
+  div.className = 'p-2 text-center';
+  const strong = document.createElement('strong');
+  strong.textContent = name;
+  const small = document.createElement('small');
+  small.textContent = 'Events: ' + count;
+  div.append(strong, document.createElement('br'), small);
+  return div;
+};
+
 /**
  * Core React-Leaflet Map component that renders the global interactive map.
  * Loads GeoJSON boundaries, binds click events, and dynamically shades countries based on live events.
@@ -29,138 +67,110 @@ const codeToCountryName: { [key: string]: string } = {
  * @returns {JSX.Element} The rendered MapContainer.
  */
 export default function MapComponent({ onCountrySelect }: MapComponentProps) {
-  const mapRef = useRef(null);
+  const mapRef = useRef<L.Map | null>(null);
   const geoJsonLayerRef = useRef<L.GeoJSON | null>(null);
+  const onCountrySelectRef = useRef(onCountrySelect);
+  const [loadError, setLoadError] = useState(false);
   const { liveEvents } = useSportsStore();
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      initializeMap();
-    }, 500);
+    onCountrySelectRef.current = onCountrySelect;
+  }, [onCountrySelect]);
 
-    return () => clearTimeout(timer);
-  }, []);
+  useEffect(() => {
+    let cancelled = false;
 
-  const initializeMap = async () => {
-    const mapElement = (mapRef.current as any)?._leaflet_map;
-    if (!mapElement) {
-      console.error('Map not found');
-      return;
-    }
-
-    try {
-      console.log('Loading GeoJSON...');
-      const response = await fetch(
-        'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_countries.geojson'
-      );
-      const geoJsonData = await response.json();
-      console.log('Loaded', geoJsonData.features?.length, 'countries');
-
-      // Remove old layer if exists
-      if (geoJsonLayerRef.current) {
-        mapElement.removeLayer(geoJsonLayerRef.current);
+    const initializeMap = async () => {
+      const map = mapRef.current;
+      if (!map) {
+        console.error('Map not found');
+        setLoadError(true);
+        return;
       }
 
-      // Create new GeoJSON layer
-      const geoJsonLayer = L.geoJSON(geoJsonData, {
-        interactive: true,
-        style: (feature) => {
-          const code = feature?.properties?.iso_a2;
-          const countryName =
-            codeToCountryName[code] || feature?.properties?.name;
-          const eventCount = liveEvents.filter(
-            (e) => e.country === countryName
-          ).length;
+      try {
+        const response = await fetch(
+          import.meta.env.BASE_URL + 'ne_110m_admin_0_countries.geojson'
+        );
+        if (!response.ok) {
+          throw new Error('Could not load country boundaries');
+        }
+        const geoJsonData = await response.json();
+        if (cancelled) return;
 
-          return {
-            fillColor: getColor(eventCount),
+        if (geoJsonLayerRef.current) {
+          map.removeLayer(geoJsonLayerRef.current);
+        }
+
+        const geoJsonLayer = L.geoJSON(geoJsonData, {
+          interactive: true,
+          style: (feature) => ({
+            fillColor: getColor(countEvents(countryNames(feature).countryName)),
             color: '#fff',
             weight: 1.5,
             opacity: 1,
             fillOpacity: 0.65,
-          };
-        },
-        onEachFeature: (feature, layer) => {
-          const code = feature.properties?.iso_a2;
-          const originalName = feature.properties?.name;
-          const countryName = codeToCountryName[code] || originalName;
-          const eventCount = liveEvents.filter(
-            (e) => e.country === countryName
-          ).length;
+          }),
+          onEachFeature: (feature, layer) => {
+            const { originalName, countryName } = countryNames(feature);
+            const path = layer as L.Path;
 
-          // Make it explicitly clickable
-          (layer as any).on('click', function (e: any) {
-            console.log('✅ Clicked:', countryName);
-            onCountrySelect(countryName);
-            highlightFeature(e);
-          });
-          (layer as any).on('mouseover', (e: any) => {
-            e.target.setStyle({
-              weight: 2.5,
-              color: '#3b82f6',
+            layer.on('click', function (e: L.LeafletMouseEvent) {
+              onCountrySelectRef.current(countryName);
+              (e.target as L.Path).setStyle({
+                weight: 3,
+                color: '#3b82f6',
+                fillOpacity: 0.8,
+              });
             });
-          });
-          (layer as any).on('mouseout', (e: any) => {
-            const code = e.target.feature.properties.iso_a2;
-            const countryName =
-              codeToCountryName[code] || e.target.feature.properties.name;
-            const eventCount = liveEvents.filter(
-              (e) => e.country === countryName
-            ).length;
-            e.target.setStyle({
-              fillColor: getColor(eventCount),
-              weight: 1.5,
-              color: '#fff',
+            layer.on('mouseover', () => {
+              path.setStyle({ weight: 2.5, color: '#3b82f6' });
             });
-          });
+            layer.on('mouseout', () => {
+              path.setStyle({
+                fillColor: getColor(countEvents(countryName)),
+                weight: 1.5,
+                color: '#fff',
+              });
+            });
 
-          // Bind popup
-          const popup = L.popup({ autoClose: true }).setContent(
-            `<div class="p-2 text-center"><strong>${originalName}</strong><br/><small>Events: ${eventCount}</small></div>`
-          );
-          (layer as any).bindPopup(popup);
-        },
-      });
+            layer.bindPopup(() =>
+              popupContent(originalName, countEvents(countryName))
+            );
+          },
+        });
 
-      geoJsonLayer.addTo(mapElement);
-      geoJsonLayerRef.current = geoJsonLayer;
-      console.log('✅ Map ready - click on countries!');
-    } catch (error) {
-      console.error('Failed to load GeoJSON:', error);
-    }
-  };
+        geoJsonLayer.addTo(map);
+        geoJsonLayerRef.current = geoJsonLayer;
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Failed to load GeoJSON:', error);
+          setLoadError(true);
+        }
+      }
+    };
 
-  const getColor = (count: number) => {
-    if (count > 5) return '#dc2626';
-    if (count > 2) return '#f97316';
-    if (count > 0) return '#fbbf24';
-    return '#d1d5db';
-  };
+    const timer = setTimeout(() => {
+      void initializeMap();
+    }, 500);
 
-  const highlightFeature = (e: any) => {
-    const layer = e.target;
-    layer.setStyle({
-      weight: 3,
-      color: '#3b82f6',
-      fillOpacity: 0.8,
-    });
-  };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
 
   // Update colors when events change
   useEffect(() => {
     if (geoJsonLayerRef.current) {
       geoJsonLayerRef.current.eachLayer((layer: L.Layer) => {
-        const geoJsonLayer = layer as any;
-        if (geoJsonLayer.feature) {
-          const code = geoJsonLayer.feature.properties?.iso_a2;
-          const countryName =
-            codeToCountryName[code] || geoJsonLayer.feature.properties?.name;
-          const eventCount = liveEvents.filter(
-            (e) => e.country === countryName
-          ).length;
-
-          geoJsonLayer.setStyle({
-            fillColor: getColor(eventCount),
+        const path = layer as L.Path & { feature?: { properties?: any } };
+        if (path.feature) {
+          const { countryName } = countryNames(path.feature);
+          path.setStyle({
+            fillColor: getColor(
+              liveEvents.filter((e) => e.country === countryName).length
+            ),
           });
         }
       });
@@ -181,6 +191,15 @@ export default function MapComponent({ onCountrySelect }: MapComponentProps) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
       </MapContainer>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="absolute top-4 left-4 bg-black bg-opacity-80 text-white p-3 rounded-lg text-sm z-[999]"
+        >
+          Could not load country boundaries. Reload the page to try again.
+        </div>
+      )}
 
       {/* Instructions */}
       <div className="absolute bottom-4 left-4 bg-black bg-opacity-80 text-white p-3 rounded-lg text-sm z-[999] pointer-events-none">

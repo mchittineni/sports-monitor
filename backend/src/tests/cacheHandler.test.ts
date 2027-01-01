@@ -9,8 +9,16 @@ import { cacheResponse } from '../api/middleware/cacheHandler';
 import { getCache, setCache } from '../utils/redisClient.js';
 
 const makeMocks = () => {
-  const req = { method: 'GET', originalUrl: '/api/sports' } as any;
+  const req = {
+    method: 'GET',
+    originalUrl: '/api/sports',
+    baseUrl: '/api/sports',
+    route: { path: '/' },
+    params: {},
+    query: {},
+  } as any;
   const res = {
+    statusCode: 200,
     status: vi.fn().mockReturnThis(),
     json: vi.fn(),
     setHeader: vi.fn(),
@@ -76,7 +84,7 @@ describe('cacheResponse middleware', () => {
     res.json({ result: 'fresh' });
     await vi.waitFor(() => expect(setCache).toHaveBeenCalled());
     expect(setCache).toHaveBeenCalledWith(
-      'cache:/api/sports',
+      'cache:v2:' + JSON.stringify(['/api/sports', {}, []]),
       { result: 'fresh' },
       60
     );
