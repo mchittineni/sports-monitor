@@ -31,56 +31,90 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      # The functions are created from a zip file (terraform/modules/lambda), so the code is
+      # deployed as a zip too: dist/, package.json and the production packages.
+      - name: Build package
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm prune --omit=dev
+          rm -rf dist/tests
+          zip -qr "$RUNNER_TEMP/backend.zip" dist node_modules package.json
+
+      - name: Check that both handlers start
+        working-directory: backend
+        env:
+          AWS_LAMBDA_FUNCTION_NAME: package-check
+        run: |
+          node --input-type=module -e '
+            const { handler: api } = await import("./dist/lambda.js");
+            const { handler: worker } = await import("./dist/workers/ingestSports.js");
+            const res = await api({
+              version: "2.0",
+              rawPath: "/health",
+              requestContext: { http: { method: "GET", path: "/health" } },
+              headers: {}
+            }, {});
+            if (res.statusCode !== 200 || typeof worker !== "function") process.exit(1);
+            process.exit(0);
+          '
+
+      - name: Scan package for vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "backend"
+          scanners: "vuln"
+          format: "table"
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: "library"
+          severity: "CRITICAL,HIGH"
+
+      # Kept so that an earlier build can be deployed again (docs/DEPLOYMENT.md, Manual Rollback).
+      - name: Save package
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-${{ github.sha }}
+          path: ${{ runner.temp }}/backend.zip
+          retention-days: 30
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build backend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./backend
-          load: true
-          tags: sports-monitor-backend:${{ github.sha }}
-
-      - name: Scan backend image for vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: "sports-monitor-backend:${{ github.sha }}"
-          format: "table"
-          exit-code: "1"
-          ignore-unfixed: true
-          vuln-type: "os,library"
-          severity: "CRITICAL,HIGH"
-
-      - name: Push backend image
+      # Without JWT_SECRET the API signs logins with the development secret in this public repository.
+      - name: Check that the API has its own JWT secret
         run: |
-          docker tag sports-monitor-backend:${{ github.sha }} ${{ steps.login-ecr.outputs.registry }}/sports-monitor-backend:latest
-          docker tag sports-monitor-backend:${{ github.sha }} ${{ steps.login-ecr.outputs.registry }}/sports-monitor-backend:${{ github.sha }}
-          docker push ${{ steps.login-ecr.outputs.registry }}/sports-monitor-backend:latest
-          docker push ${{ steps.login-ecr.outputs.registry }}/sports-monitor-backend:${{ github.sha }}
+          has_secret=$(aws lambda get-function-configuration \
+            --function-name "sports-monitor-api-${TF_ENV}" \
+            --query "contains(keys(Environment.Variables || \`{}\`), 'JWT_SECRET')" \
+            --output text)
+          if [ "$has_secret" != "True" ]; then
+            echo "::error::Set JWT_SECRET on sports-monitor-api-${TF_ENV} before deploying (docs/DEPLOYMENT.md)."
+            exit 1
+          fi
 
-      - name: Deploy Lambda from ECR
+      - name: Deploy both functions
         run: |
-          aws lambda update-function-code \
-            --function-name sports-monitor-api-${TF_ENV} \
-            --image-uri ${{ steps.login-ecr.outputs.registry }}/sports-monitor-backend:${{ github.sha }}
-
-      - name: Wait for deployment
-        run: |
-          aws lambda wait function-updated \
-            --function-name sports-monitor-api-${TF_ENV}
+          for name in api ingest-worker; do
+            aws lambda update-function-code \
+              --function-name "sports-monitor-${name}-${TF_ENV}" \
+              --zip-file "fileb://$RUNNER_TEMP/backend.zip" \
+              --query "[FunctionName, CodeSha256]" \
+              --output text
+            aws lambda wait function-updated-v2 --function-name "sports-monitor-${name}-${TF_ENV}"
+          done
 
       - name: Get API URL
         id: api-url

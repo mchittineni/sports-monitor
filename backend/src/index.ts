@@ -190,8 +190,12 @@ process.on('uncaughtException', (error) => {
   }
 });
 
-// Only start when not in test mode; tests can call startServer() directly
-if (process.env.NODE_ENV !== 'test') {
+// Lambda calls the app through src/lambda.ts, so no server is started there.
+// Tests can call startServer() directly.
+if (
+  process.env.NODE_ENV !== 'test' &&
+  !process.env.AWS_LAMBDA_FUNCTION_NAME
+) {
   startServer();
 }
 
