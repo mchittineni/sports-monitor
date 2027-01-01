@@ -3,11 +3,17 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: semiannually
     groups:
       actions:
         patterns: ["*"]
         update-types: [minor, patch]
+      actions-major:
+        patterns: ["*"]
+        update-types: [major]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: npm
     directories:
@@ -15,11 +21,17 @@ updates:
       - /backend
       - /terraform/test
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       npm:
         patterns: ["*"]
         update-types: [minor, patch]
+      npm-major:
+        patterns: ["*"]
+        update-types: [major]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: terraform
     directories:
@@ -31,3 +43,6 @@ updates:
       terraform:
         patterns: ["*"]
         update-types: [minor, patch]
+      terraform-major:
+        patterns: ["*"]
+        update-types: [major]
