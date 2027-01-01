@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 import LiveSportsTVPanel from '../components/LiveSportsTVPanel';
 
 describe('LiveSportsTVPanel', () => {
