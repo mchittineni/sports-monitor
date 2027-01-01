@@ -12,7 +12,7 @@ run "execute_lambda_plan" {
     vpc_id              = "vpc-12345"
     function_name       = "test-lambda"
     handler             = "index.handler"
-    runtime             = "nodejs18.x"
+    runtime             = "nodejs24.x"
     kms_key_arn         = "arn:aws:kms:us-east-1:123456789012:key/mock-id"
     db_host             = "localhost"
     db_name             = "testdb"
@@ -59,7 +59,7 @@ run "execute_lambda_plan" {
 
   # Assertion 7: Verify Runtime Version
   assert {
-    condition     = aws_lambda_function.api_handler.runtime == "nodejs18.x"
-    error_message = "The Lambda runtime should be nodejs18.x."
+    condition     = aws_lambda_function.api_handler.runtime == "nodejs24.x"
+    error_message = "The Lambda runtime should be nodejs24.x."
   }
 }

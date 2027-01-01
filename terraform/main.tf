@@ -136,7 +136,7 @@ module "lambda_api" {
   subnet_ids          = module.networking.private_subnet_ids
   function_name       = "sports-monitor-api-${var.environment}"
   handler             = "dist/lambda.handler"
-  runtime             = "nodejs20.x"
+  runtime             = "nodejs24.x"
   kms_key_arn         = module.kms.key_arn
   db_host             = module.databases.db_endpoint
   db_name             = var.db_name
@@ -152,7 +152,7 @@ module "lambda_ingest_worker" {
   subnet_ids          = module.networking.private_subnet_ids
   function_name       = "sports-monitor-ingest-worker-${var.environment}"
   handler             = "dist/workers/ingestSports.handler"
-  runtime             = "nodejs20.x"
+  runtime             = "nodejs24.x"
   kms_key_arn         = module.kms.key_arn
   db_host             = module.databases.db_endpoint
   db_name             = var.db_name
