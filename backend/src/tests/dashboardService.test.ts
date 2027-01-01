@@ -2,10 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMonitoringDashboard } from '../services/dashboardService';
 
 vi.mock('@aws-sdk/client-cloudwatch', () => ({
-  CloudWatchClient: vi.fn(() => ({
-    send: vi.fn(async () => ({ ResponseMetadata: { RequestId: 'test' } })),
-  })),
-  PutDashboardCommand: vi.fn((params) => ({ params })),
+  // Called with `new`, so these must be regular functions, not arrow functions.
+  CloudWatchClient: vi.fn(function () {
+    return {
+      send: vi.fn(async () => ({ ResponseMetadata: { RequestId: 'test' } })),
+    };
+  }),
+  PutDashboardCommand: vi.fn(function (params) {
+    return { params };
+  }),
 }));
 
 describe('DashboardService', () => {
