@@ -137,6 +137,42 @@ describe('MapComponent country boundaries', () => {
     expect(other.textContent).toContain('<b>Test</b>');
   });
 
+  it('restores the default fill opacity when leaving a clicked country', async () => {
+    serve({
+      type: 'FeatureCollection',
+      features: [
+        feature({ NAME: 'France', ISO_A2: 'FR' }),
+        feature({ NAME: 'India', ISO_A2: 'IN' }),
+      ],
+    });
+    render(<MapComponent onCountrySelect={vi.fn()} />);
+    await waitFor(() => expect(layers.length).toBe(2), { timeout: 3000 });
+    const style = (i: number) => layers[i].options as L.PathOptions;
+    expect(style(0).fillOpacity).toBe(0.65);
+
+    act(() => {
+      layers[0].fire('mouseover');
+      layers[0].fire('click');
+    });
+    expect(style(0).fillOpacity).toBe(0.8);
+    act(() => {
+      useSportsStore.setState({ liveEvents: [event('France')] });
+      layers[0].fire('mouseout');
+    });
+    expect(style(0)).toMatchObject({
+      fillOpacity: 0.65,
+      fillColor: '#fbbf24',
+      weight: 1.5,
+      color: '#fff',
+    });
+
+    act(() => {
+      layers[1].fire('mouseover');
+      layers[1].fire('mouseout');
+    });
+    expect(style(1).fillOpacity).toBe(0.65);
+  });
+
   it('shows a message when the boundaries cannot be loaded', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     serve({}, false);

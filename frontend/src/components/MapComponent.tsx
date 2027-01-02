@@ -131,6 +131,7 @@ export default function MapComponent({ onCountrySelect }: MapComponentProps) {
                 fillColor: getColor(countEvents(countryName)),
                 weight: 1.5,
                 color: '#fff',
+                fillOpacity: 0.65,
               });
             });
 
